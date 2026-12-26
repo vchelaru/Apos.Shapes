@@ -4614,6 +4614,10 @@ namespace Apos.Shapes {
             int dash = meta / 262144 % 4;
             bool fillRows = ((v.FillA | v.FillB) & flags) != 0;
             bool borderRows = ((v.BorderA | v.BorderB) & flags) != 0;
+#if FNA
+            // Only palettes and ramps flag these two. A color ramp's flag rides in FillB or BorderB.
+            if (((v.FillA | v.BorderA) & flags) != 0) throw new InvalidOperationException("This shader can't draw palettes or ramps, only color ramps.");
+#endif
             int features = 0;
             if (dash != 0) features |= (int)ShapeFeatures.Dashes;
             if (fillStyle % 16 != 0 || fillRows) features |= (int)ShapeFeatures.Gradients;

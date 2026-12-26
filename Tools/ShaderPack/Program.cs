@@ -151,14 +151,15 @@ static class Variants {
     }
 
     // The versions FNA can load. It takes shader model 3 at most, which allows 32 temporary
-    // registers, and ShadowDusk refuses a version that needs more. Ramps never fit, and neither
-    // do dashes with either gradient on ellipses and paths. Dashes, both gradients, text and
-    // clips are one register over together. A batch splits a mix that has no version, so all
-    // that's lost is what a single shape can't have. Clips add little to a compile, so every
-    // version has them. The rest goes like GL.
+    // registers, and ShadowDusk refuses a version that needs more. Palettes and ramps never fit, so
+    // Ramps here is only color ramps, and those don't fit with dashes. Neither do dashes with
+    // either gradient on ellipses and paths. Dashes, both gradients, text and clips are one
+    // register over together. A batch splits a mix that has no version, so all that's lost is what
+    // a single shape can't have. Clips add little to a compile, so every version has them. The
+    // rest goes like GL.
     public static IEnumerable<int> Fna() {
         foreach (int f in Gl()) {
-            if ((f & Clips) == 0 || (f & Ramps) != 0) continue;
+            if ((f & Clips) == 0 || (f & (Dashes | Ramps)) == (Dashes | Ramps)) continue;
             if ((f & Dashes) != 0 && (f & Gradients) != 0 && (f & Shapes) != 0) continue;
             if ((f & (Dashes | BorderGradients | Text)) == (Dashes | BorderGradients | Text)) continue;
             yield return f;

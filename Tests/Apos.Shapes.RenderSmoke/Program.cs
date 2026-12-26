@@ -51,6 +51,7 @@ internal sealed class SmokeGame : Game {
         LayersKeepTheTarget(RenderTargetUsage.DiscardContents);
         UsedFeaturesNamesWhatDrew();
         PathChangedBetweenDrawsKeepsBoth();
+        ColorRampBlendsBetweenItsStops();
 #if FNA
         EveryVersionLoads();
         FnaNamesWhatItLacks();
@@ -310,6 +311,18 @@ internal sealed class SmokeGame : Game {
         Uses("dashes", ShapeFeatures.Dashes, () => batch.BorderCircle(new Vector2(50, 50), 20, Color.Red, 2f, dash: new DashStyle(4f, 4f)));
     }
 
+    // Red to green to blue across 200 pixels, with the middle of each part checked.
+    private void ColorRampBlendsBetweenItsStops() {
+        Color[] px = Render(
+            """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 100"><defs><linearGradient id="g"><stop offset="0" stop-color="#f00"/><stop offset="0.5" stop-color="#0f0"/><stop offset="1" stop-color="#00f"/></linearGradient></defs><path d="M0,0H200V100H0Z" fill="url(#g)"/></svg>""",
+            200);
+        foreach (var (x, expected) in new[] { (50, new Color(208, 170, 0)), (100, new Color(0, 253, 23)), (150, new Color(0, 168, 192)) }) {
+            Color c = px[50 * 200 + x];
+            bool close = Math.Abs(c.R - expected.R) < 6 && Math.Abs(c.G - expected.G) < 6 && Math.Abs(c.B - expected.B) < 6;
+            Check(close, $"a three stop gradient is {c} at {x}, expected {expected}");
+        }
+    }
+
 #if FNA
     // FNA translates the bytecode when a version loads, and refuses some that compiled. A warmup
     // picks the smallest version that covers what it asks for, so asking for every mix loads all
@@ -319,7 +332,6 @@ internal sealed class SmokeGame : Game {
         using var batch = new ShapeBatch(GraphicsDevice, warmup: false);
         for (int i = 0; i <= (int)ShapeFeatures.All && error is null; i++) {
             var features = (ShapeFeatures)i;
-            if ((features & ShapeFeatures.Ramps) != 0) continue;
             try {
                 batch.Warmup(features);
             } catch (Exception e) {
@@ -340,17 +352,17 @@ internal sealed class SmokeGame : Game {
             string? error = Error(batch.End);
             Check(error == expected, $"a shape FNA can't draw says why ({error})");
         }
-        Fails("This shader can't draw Ramps.", b => b.FillCircle(new Vector2(50, 50), 20, palette));
+        const string curves = "This shader can't draw palettes or ramps, only color ramps.";
+        Fails(curves, b => b.FillCircle(new Vector2(50, 50), 20, palette));
+        Fails(curves, b => b.BorderCircle(new Vector2(50, 50), 20, palette, 2f));
         Fails("This shader can't draw Dashes, Gradients, EllipsesAndPaths on the same shape.", b => b.DrawEllipse(new Vector2(50, 50), 30, 20, fade, Color.Red, 2f, dash: dash));
         Fails("This shader can't draw Dashes, BorderGradients, EllipsesAndPaths on the same shape.", b => b.DrawEllipse(new Vector2(50, 50), 30, 20, Color.Red, fade, 2f, dash: dash));
     }
 
     private void FnaWarmsUpWhatItCan() {
         using var batch = new ShapeBatch(GraphicsDevice, warmup: false);
-        string? error = Error(() => batch.Warmup(ShapeFeatures.All & ~ShapeFeatures.Ramps));
+        string? error = Error(() => batch.Warmup(ShapeFeatures.All));
         Check(error is null, $"warmup takes features that no version has together ({error})");
-        error = Error(() => batch.Warmup(ShapeFeatures.All));
-        Check(error == "This shader can't draw Ramps.", $"warmup names the feature FNA lacks ({error})");
     }
 #else
     // A batch with dashes and gradients in it, on a shader that has a technique for each but none

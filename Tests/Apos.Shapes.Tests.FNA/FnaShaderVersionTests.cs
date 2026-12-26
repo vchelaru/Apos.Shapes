@@ -44,7 +44,7 @@ namespace Apos.Shapes.Tests {
 
         // What the readme and the docs say FNA can't draw.
         private static bool Lacks(ShapeFeatures f) =>
-            (f & ShapeFeatures.Ramps) != 0
+            ((f & ShapeFeatures.Ramps) != 0 && (f & ShapeFeatures.Dashes) != 0)
             || ((f & ShapeFeatures.Dashes) != 0 && (f & ShapeFeatures.EllipsesAndPaths) != 0 && (f & AnyGradient) != 0);
 
         // A glyph is a quad of its own with no dashes and no border, and dense text is text.

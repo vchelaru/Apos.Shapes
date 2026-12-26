@@ -21,10 +21,11 @@ The library ships with a precompiled shader that is embedded in its assembly. No
 
 With [FNA](https://github.com/FNA-XNA/FNA), install `Apos.Shapes.FNA` instead. Your project brings its own FNA, version 25.02 or newer. FNA only takes smaller shaders, so it can't draw:
 
-* Palettes, ramps, and color ramps. That includes SVG gradients, unless they have two stops at the ends.
+* Palettes and ramps. Color ramps work, and so do SVG gradients.
+* Dashes on a shape that has a color ramp.
 * Dashes on an ellipse or a path that has a gradient. That includes SVG strokes.
 
-Drawing one of those throws an `InvalidOperationException` that names the features. `RectangleF` and `Matrix3x2` come with the package, in the `MonoGame.Extended` namespace.
+Drawing one of those throws an `InvalidOperationException` that says which. `RectangleF` and `Matrix3x2` come with the package, in the `MonoGame.Extended` namespace.
 
 ## Setup
 

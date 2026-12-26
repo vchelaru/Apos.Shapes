@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ### Added
 
-- FNA support, in the Apos.Shapes.FNA package. It has everything but palettes, ramps, color ramps, and dashes on ellipses and paths that have a gradient.
+- FNA support, in the Apos.Shapes.FNA package. It has everything but palettes, ramps, dashes on shapes with a color ramp, and dashes on ellipses and paths that have a gradient.
 
 ### Fixed
 

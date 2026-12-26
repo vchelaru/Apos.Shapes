@@ -13,6 +13,14 @@
 #define PS_SHADERMODEL ps_4_0
 #endif
 
+// Palettes and ramps don't fit in the 32 temporary registers FNA's shader model 3 has, so there
+// useRows only means color ramps. ShapeBatch refuses the other two.
+#if FNA
+#define USE_CURVES false
+#else
+#define USE_CURVES true
+#endif
+
 float4x4 view_projection;
 float2 half_viewport;
 // The least and the most world units a pixel spans, over every direction. A perspective view
@@ -965,6 +973,34 @@ float4 LutInt(float introw, float col, float4 e0, float4 e1, float u) {
 // middle, one boundary reads both segments exactly, more goes through the integrals. Like
 // RampBox, everything is a continuous function of t, and wrapped runs the row periodic so
 // a sawtooth seam carries a hard stop cleanly.
+#if FNA
+// The integral from a texel's start to u.
+float4 LutPart(float row, float col, float u) {
+    float4 e0 = LutTexel(row, col, 0.0);
+    return (e0 + (LutTexel(row, col, 1.0) - e0) * 0.5 * u) * u;
+}
+// The same three cases, folded into one sum so that they fit in shader model 3's 32 temporary
+// registers: the part of the last texel inside the window, less the part of the first one before
+// it, plus the whole texels from the first to the last.
+float4 LutColor(float t, float row, float introw, float aaT, bool wrapped) {
+    float h = 0.5 * clamp(aaT * 256.0, 0.01, 256.0);
+    float2 e = float2(t * 256.0 - h, t * 256.0 + h);
+    if (!wrapped) e = clamp(e, 0.0, 256.0);
+    float2 turn = wrapped ? floor(e / 256.0) : 0.0;
+    float2 x = e - turn * 256.0;
+    float2 j = min(floor(x), 255.0);
+    x -= j;
+    float2 at = j + turn * 256.0;
+    float4 m = LutPart(row, j.y, x.y) - LutPart(row, j.x, x.x);
+    float4 whole = LutPart(row, j.x, 1.0);
+    if (at.y - at.x > 1.5) {
+        whole = (LutPrefix(introw, j.y) - LutPrefix(introw, j.x)) * 256.0;
+        if (turn.y > turn.x) whole += LutPrefix(introw, 255.0) * 256.0 + LutPart(row, 255.0, 1.0);
+    }
+    if (at.y - at.x > 0.5) m += whole;
+    return m / max(e.y - e.x, 1e-5);
+}
+#else
 float4 LutColor(float t, float row, float introw, float aaT, bool wrapped) {
     float h = 0.5 * clamp(aaT * 256.0, 1e-5, 256.0);
     float a = t * 256.0 - h;
@@ -1006,6 +1042,8 @@ float4 LutColor(float t, float row, float introw, float aaT, bool wrapped) {
     }
     return m;
 }
+
+#endif
 
 // A packed color float driven negative by the vertex shader carries a cosine palette
 // instead of two stops: bias + amplitude * cos(tau * (frequency * t + phase)) per channel,
@@ -1409,7 +1447,7 @@ float4 ShapePixel(PixelInput p, bool useDash, bool useFillGradient, bool useBord
     // ramp riding the gradient, z and w carry a ramped stop pair's top row bits. The payloads
     // come back positive before anything unpacks them; x keeps its sign, PaletteColor reads it
     // itself. Every path reads the fill, so it unpacks once here.
-    bool fillRamp = useFillGradient && useRows && p.Fill.y < -0.5;
+    bool fillRamp = useFillGradient && USE_CURVES && useRows && p.Fill.y < -0.5;
     bool fillZN = p.Fill.z < -0.5;
     bool fillWN = p.Fill.w < -0.5;
     float4 fillPk = float4(p.Fill.x,
@@ -1950,7 +1988,7 @@ float4 ShapePixel(PixelInput p, bool useDash, bool useFillGradient, bool useBord
     }
 
     // The border's lanes carry the same flags as the fill's.
-    bool borderRamp = useBorderGradient && useRows && p.Border.y < -0.5;
+    bool borderRamp = useBorderGradient && USE_CURVES && useRows && p.Border.y < -0.5;
     bool borderZN = p.Border.z < -0.5;
     bool borderWN = p.Border.w < -0.5;
     // The third lane's sign without the ramp flag beside it marks a color ramp; a ramped
@@ -1996,7 +2034,7 @@ float4 ShapePixel(PixelInput p, bool useDash, bool useFillGradient, bool useBord
     // A palette's unpacked stops are payload bits, not colors, so it never reads as a
     // transparent fill here, a ramped fill's alpha lanes carry row bits over the alpha, and
     // a color ramp's lanes are all payload, so those skip the shortcut too.
-    bool fillPal = useFillGradient && useRows && p.Fill.x < -0.5;
+    bool fillPal = useFillGradient && USE_CURVES && useRows && p.Fill.x < -0.5;
     bool borderOnly = !fillPal && !fillRamp && !fillLut && fillA.a == 0.0 && fillB.a == 0.0 && !sameGradient;
     if (borderOnly && borderMix <= 0.0) {
         // Transparent fill: everything inside the border band contributes nothing.
@@ -2049,7 +2087,7 @@ float4 ShapePixel(PixelInput p, bool useDash, bool useFillGradient, bool useBord
         br = fr;
     }
     if (!sameGradient && borderMix > 0.0) {
-        bool borderPal = useBorderGradient && useRows && p.Border.x < -0.5;
+        bool borderPal = useBorderGradient && USE_CURVES && useRows && p.Border.x < -0.5;
         float tAa, wrapF;
         float t = Gradient(useBorderGradient ? borderStyles : float2(0.0, 0.0), p.BorderCoord, p.Pos.xy, d, aaSize, p.Meta3.zw, borderPal, borderRamp || borderLut, tAa, wrapF);
         float4 c;
